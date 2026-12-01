@@ -1,0 +1,12 @@
+# Sensitive Governance & Architecture Sign-Offs
+# Update @dajuslopez with your GitHub username or team handle before enforcing CODEOWNERS.
+
+# Governance & CI
+/.github/ @dajuslopez
+/.agents/ @dajuslopez
+/AGENTS.md @dajuslopez
+/tools/check-doc-budgets.mjs @dajuslopez
+
+# Core Architecture & Design Specs
+/docs/designs/ @dajuslopez
+/specs/ @dajuslopez
