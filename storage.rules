@@ -1,0 +1,52 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function hasVerifiedEmail() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function allowlistPath() {
+      return /databases/(default)/documents/familyAllowlist/$(request.auth.token.email.lower());
+    }
+
+    function isAllowed() {
+      return hasVerifiedEmail()
+        && firestore.exists(allowlistPath())
+        && firestore.get(allowlistPath()).data.enabled == true;
+    }
+
+    function isParentAdmin() {
+      return isAllowed() && firestore.get(allowlistPath()).data.role == 'PARENT_ADMIN';
+    }
+
+    function isLearner() {
+      return isAllowed() && firestore.get(allowlistPath()).data.role == 'LEARNER';
+    }
+
+    match /decks/{deckId}/media/{file} {
+      allow read: if isParentAdmin()
+        || (isLearner()
+          && firestore.exists(/databases/(default)/documents/decks/$(deckId))
+          && firestore.get(/databases/(default)/documents/decks/$(deckId)).data.publishState == 'PUBLISHED');
+      allow write: if isParentAdmin()
+        && request.resource != null
+        && request.resource.contentType == 'image/webp'
+        && request.resource.size <= 5 * 1024 * 1024;
+    }
+
+    match /ingestion-staging/{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    match /tts-cache/{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
