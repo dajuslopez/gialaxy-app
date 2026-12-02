@@ -4,6 +4,20 @@ import path from 'node:path';
 
 const root = process.cwd();
 
+const ignoredDirs = new Set([
+  'node_modules',
+  '.git',
+  'target',
+  'dist',
+  '.next',
+  'coverage',
+  '.firebase',
+  'out',
+  'playwright-report',
+  'test-results',
+  'public/pdfjs',
+]);
+
 const rules = [
   { pattern: /^AGENTS\.md$/, maxBytes: 6144, label: 'AGENTS.md <= 6 KB' },
   { pattern: /^CLAUDE\.md$/, maxBytes: 6144, label: 'CLAUDE.md <= 6 KB' },
@@ -11,6 +25,8 @@ const rules = [
   { pattern: /^BACKLOG\.md$/, maxBytes: 40960, label: 'BACKLOG.md <= 40 KB' },
   { pattern: /^\.scrum-team\/status\.md$/, maxBytes: 8192, label: '.scrum-team/status.md <= 8 KB' },
   { pattern: /^\.agents\/skills\/scrum-[^/]+\/.*\.md$/, maxBytes: 16384, label: 'Scrum skill pages <= 16 KB' },
+  { pattern: /^docs\/designs\/[^/]+\.md$/, maxBytes: 65536, label: 'docs/designs/*.md <= 64 KB' },
+  { pattern: /^specs\/[^/]+\.md$/, maxBytes: 24576, label: 'specs/*.md <= 24 KB' },
 ];
 
 function collectFiles(dir, relBase = '') {
@@ -18,11 +34,11 @@ function collectFiles(dir, relBase = '') {
   const entries = fs.readdirSync(dir, { withFileTypes: true });
   const results = [];
   for (const entry of entries) {
-    if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === 'target' || entry.name === 'dist') {
+    const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
+    if (ignoredDirs.has(entry.name) || ignoredDirs.has(rel)) {
       continue;
     }
     const full = path.join(dir, entry.name);
-    const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
       results.push(...collectFiles(full, rel));
     } else if (entry.isFile()) {

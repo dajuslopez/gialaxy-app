@@ -19,11 +19,25 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Set up Java 21 for Firebase Emulators
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
       - name: Enforce Document Size Budgets
         run: node tools/check-doc-budgets.mjs
 
-      - name: Node / TypeScript Checks (if package.json present)
+      - name: Node / TypeScript Checks & Security Rules Tests
         if: hashFiles('package.json') != ''
+        env:
+          GIALAXY_USE_MOCKS: 'true'
+          NEXT_PUBLIC_FIREBASE_API_KEY: 'demo-api-key'
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: 'demo-gialaxy.firebaseapp.com'
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: 'demo-gialaxy'
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: 'demo-gialaxy.appspot.com'
+          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: '000000000000'
+          NEXT_PUBLIC_FIREBASE_APP_ID: '1:000000000000:web:0000000000000000000000'
         run: |
           if [ -f package-lock.json ]; then
             npm ci
@@ -33,19 +47,5 @@ jobs:
           npm run lint --if-present
           npm run typecheck --if-present
           npm test --if-present
-
-      - name: Rust Checks (if Cargo.toml present)
-        if: hashFiles('Cargo.toml') != ''
-        run: |
-          cargo fmt --all -- --check
-          cargo clippy --all-targets -- -D warnings
-          cargo test --all-targets
-
-      - name: Python Checks (if pyproject.toml or requirements.txt present)
-        if: hashFiles('pyproject.toml', 'requirements.txt') != ''
-        run: |
-          python3 -m pip install --upgrade pip
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-          if [ -f pyproject.toml ]; then pip install -e ".[dev]" || pip install -e .; fi
-          if command -v ruff >/dev/null 2>&1; then ruff check .; fi
-          if command -v pytest >/dev/null 2>&1; then pytest; fi
+          npm run build --if-present
+          npm run test:rules --if-present

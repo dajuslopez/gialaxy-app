@@ -1,0 +1,14 @@
+runConfig:
+  cpu: 1
+  memoryMiB: 512
+  minInstances: 0
+  maxInstances: 2
+  concurrency: 20
+
+env:
+  - variable: GIALAXY_REGION
+    value: asia-southeast1
+  - variable: GCS_BUCKET_NAME
+    value: ''
+  - variable: BOOTSTRAP_ADMIN_EMAILS
+    secret: BOOTSTRAP_ADMIN_EMAILS

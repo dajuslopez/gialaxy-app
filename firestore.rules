@@ -1,0 +1,125 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function hasVerifiedEmail() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function allowlistPath() {
+      return /databases/$(database)/documents/familyAllowlist/$(request.auth.token.email.lower());
+    }
+
+    function isAllowed() {
+      return hasVerifiedEmail()
+        && exists(allowlistPath())
+        && get(allowlistPath()).data.enabled == true;
+    }
+
+    function isParentAdmin() {
+      return isAllowed() && get(allowlistPath()).data.role == 'PARENT_ADMIN';
+    }
+
+    function isLearner() {
+      return isAllowed() && get(allowlistPath()).data.role == 'LEARNER';
+    }
+
+    function isOwnLearnerById(learnerId) {
+      return isLearner()
+        && exists(/databases/$(database)/documents/learners/$(learnerId))
+        && get(/databases/$(database)/documents/learners/$(learnerId)).data.linkedUid == request.auth.uid
+        && get(/databases/$(database)/documents/learners/$(learnerId)).data.active == true;
+    }
+
+    function isValidLearnerSelfUpdate() {
+      let allowedLocales = ['en', 'fil'];
+      let allowedAvatars = [
+        'astro-cat',
+        'star-owl',
+        'comet-fox',
+        'nebula-bear',
+        'rocket-pup',
+        'orbit-turtle'
+      ];
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'preferredLocale',
+          'avatarPresetId'
+        ])
+        && request.resource.data.preferredLocale in allowedLocales
+        && request.resource.data.avatarPresetId in allowedAvatars;
+    }
+
+    match /familyAllowlist/{normalizedEmail} {
+      allow read, write: if false;
+    }
+
+    match /householdConfig/default {
+      allow read: if isParentAdmin();
+      allow write: if false;
+    }
+
+    match /systemQuotas/{monthKey} {
+      allow read, write: if false;
+    }
+
+    match /ingestionJobs/{jobId} {
+      allow read, write: if false;
+    }
+
+    match /learners/{learnerId} {
+      allow read: if isParentAdmin()
+        || (isLearner() && resource.data.linkedUid == request.auth.uid && resource.data.active == true);
+      allow create, delete: if isParentAdmin();
+      allow update: if isParentAdmin()
+        || (isLearner()
+          && resource.data.linkedUid == request.auth.uid
+          && resource.data.active == true
+          && isValidLearnerSelfUpdate());
+
+      match /srsCards/{cardId} {
+        allow read, write: if isParentAdmin() || isOwnLearnerById(learnerId);
+      }
+
+      match /attempts/{attemptId} {
+        allow read: if isParentAdmin() || isOwnLearnerById(learnerId);
+        // Create-only without !exists() to stay far beneath Firestore's 20-lookup per-batch limit.
+        allow create: if isParentAdmin() || isOwnLearnerById(learnerId);
+        allow update, delete: if false;
+      }
+
+      match /coinLedger/{ledgerKey} {
+        allow read, write: if false;
+      }
+    }
+
+    match /decks/{deckId} {
+      allow read: if isParentAdmin()
+        || (isLearner() && resource.data.publishState == 'PUBLISHED');
+      allow create: if isParentAdmin()
+        && request.resource.data.publishState == 'DRAFT_REVIEW'
+        && request.resource.data.deckVersion == 1;
+      allow update: if isParentAdmin()
+        && request.resource.data.publishState == resource.data.publishState
+        && request.resource.data.deckVersion == resource.data.deckVersion;
+      allow delete: if false;
+
+      match /draftQuestions/{questionId} {
+        allow read, write: if isParentAdmin();
+      }
+
+      match /questions/{questionId} {
+        allow read: if isParentAdmin()
+          || (isLearner()
+            && exists(/databases/$(database)/documents/decks/$(deckId))
+            && get(/databases/$(database)/documents/decks/$(deckId)).data.publishState == 'PUBLISHED');
+        allow write: if false;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
